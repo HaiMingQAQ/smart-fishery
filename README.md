@@ -73,6 +73,19 @@ npm run dev
 
 ## 项目截图
 
-> TODO: 补充数据大屏、实时监控、溯源页面等截图
+### 数据大盘
+![数据大盘](screenshots/数据大盘.jpeg)
+
+### 实时监控
+![实时监控](screenshots/监控大屏.png)
+
+### AI 智能投喂
+![AI智能投喂](screenshots/AI智能投喂.jpeg)
+
+### 财务成本管理
+![财务成本管理](screenshots/财务成本管理.jpeg)
+
+### 单鱼溯源
+![单鱼溯源](screenshots/单鱼溯源.jpeg)
 
 ## 个人项目 / 独立开发
