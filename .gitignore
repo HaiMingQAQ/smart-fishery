@@ -1,0 +1,40 @@
+# === IDE ===
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+
+# === Build artifacts ===
+backend/target/
+*.jar
+*.class
+*.war
+
+# === Dependencies ===
+node_modules/
+
+# === OS files ===
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# === Logs ===
+*.log
+logs/
+
+# === Sensitive / personal info ===
+服务器密码.md
+数据库位置.md
+网址.md
+部署更新指南.md
+*.docx
+
+# === Environment ===
+.env
+.env.*
+*.local
+
+# === Frontend build output ===
+frontend/dist/
+frontend/dist-ssr/
