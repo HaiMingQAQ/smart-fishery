@@ -3,6 +3,7 @@ package com.zhyx.controller;
 import com.zhyx.common.Result;
 import com.zhyx.entity.FishBox;
 import com.zhyx.entity.WaterQuality;
+import com.zhyx.security.SecurityUtil;
 import com.zhyx.service.FishBoxService;
 import com.zhyx.service.WaterQualityService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/monitor")
@@ -26,7 +28,21 @@ public class MonitorController {
 
     @GetMapping("/boxes")
     public Result<List<Map<String, Object>>> getBoxesWithStatus() {
-        List<FishBox> boxes = fishBoxService.list();
+        List<FishBox> boxes;
+        // 养殖员只能看到自己负责的网箱
+        if (SecurityUtil.isBreeder()) {
+            String myBoxId = SecurityUtil.getCurrentUserBoxId();
+            if (myBoxId != null && !myBoxId.isEmpty()) {
+                boxes = fishBoxService.list().stream()
+                        .filter(b -> myBoxId.equals(b.getBoxId()))
+                        .collect(Collectors.toList());
+            } else {
+                boxes = new ArrayList<>();
+            }
+        } else {
+            boxes = fishBoxService.list();
+        }
+
         List<Map<String, Object>> resultList = new ArrayList<>();
         for (FishBox box : boxes) {
             Map<String, Object> map = new HashMap<>();

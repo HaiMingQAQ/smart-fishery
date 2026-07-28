@@ -70,29 +70,81 @@
         <div class="tp-section-title">
           <span class="tp-st-icon">🔄</span> 养殖过程追溯
         </div>
-        <div class="tp-timeline">
-          <div
-            v-for="(event, idx) in lifecycleEvents"
-            :key="idx"
-            class="tp-tl-item"
-          >
-            <div class="tp-tl-dot" :class="event.type">
-              <span>{{ event.icon }}</span>
-            </div>
-            <div class="tp-tl-line" v-if="idx < lifecycleEvents.length - 1"></div>
-            <div class="tp-tl-content">
-              <div class="tp-tl-header">
-                <span class="tp-tl-title">{{ event.title }}</span>
-                <span class="tp-tl-time">{{ event.time }}</span>
+        <div class="tp-section-desc">以下为该鱼所在网箱的记录数据</div>
+
+        <!-- 水质记录 -->
+        <div v-if="waterRecords.length > 0" class="tp-sub-section">
+          <div class="tp-sub-title">水质检测记录（所属网箱）</div>
+          <div class="tp-timeline">
+            <div
+              v-for="(event, idx) in waterRecords"
+              :key="'wq-' + idx"
+              class="tp-tl-item"
+            >
+              <div class="tp-tl-dot water">
+                <span>💧</span>
               </div>
-              <div class="tp-tl-body" v-if="event.details">
-                <div class="tp-tl-detail" v-for="(d, i) in event.details" :key="i">
-                  <span class="tp-tl-dk">{{ d.label }}</span>
-                  <span class="tp-tl-dv">{{ d.value }}</span>
+              <div class="tp-tl-line" v-if="idx < waterRecords.length - 1"></div>
+              <div class="tp-tl-content">
+                <div class="tp-tl-header">
+                  <span class="tp-tl-title">水质检测</span>
+                  <span class="tp-tl-time">{{ formatTime(event.time) }}</span>
+                </div>
+                <div class="tp-tl-body">
+                  <div class="tp-tl-detail">
+                    <span class="tp-tl-dk">水温</span>
+                    <span class="tp-tl-dv">{{ event.temp ?? '--' }}°C</span>
+                  </div>
+                  <div class="tp-tl-detail">
+                    <span class="tp-tl-dk">溶氧</span>
+                    <span class="tp-tl-dv">{{ event.oxygen ?? '--' }}mg/L</span>
+                  </div>
+                  <div class="tp-tl-detail">
+                    <span class="tp-tl-dk">pH值</span>
+                    <span class="tp-tl-dv">{{ event.ph ?? '--' }}</span>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
+        </div>
+
+        <!-- 投喂记录 -->
+        <div v-if="feedRecords.length > 0" class="tp-sub-section">
+          <div class="tp-sub-title">投喂记录（所属网箱）</div>
+          <div class="tp-timeline">
+            <div
+              v-for="(event, idx) in feedRecords"
+              :key="'feed-' + idx"
+              class="tp-tl-item"
+            >
+              <div class="tp-tl-dot feed">
+                <span>🐠</span>
+              </div>
+              <div class="tp-tl-line" v-if="idx < feedRecords.length - 1"></div>
+              <div class="tp-tl-content">
+                <div class="tp-tl-header">
+                  <span class="tp-tl-title">投喂记录</span>
+                  <span class="tp-tl-time">{{ formatTime(event.time) }}</span>
+                </div>
+                <div class="tp-tl-body">
+                  <div class="tp-tl-detail">
+                    <span class="tp-tl-dk">实际投喂量</span>
+                    <span class="tp-tl-dv">{{ event.feedNum ?? '--' }}kg</span>
+                  </div>
+                  <div class="tp-tl-detail" v-if="event.suggestNum">
+                    <span class="tp-tl-dk">推荐投喂量</span>
+                    <span class="tp-tl-dv">{{ event.suggestNum }}kg</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 暂无记录 -->
+        <div v-if="waterRecords.length === 0 && feedRecords.length === 0" class="tp-empty-data">
+          <p>暂无水质和投喂记录数据</p>
         </div>
       </div>
 
@@ -121,7 +173,7 @@
     <div v-else class="tp-not-found">
       <div class="tp-nf-icon">🔍</div>
       <h3>未找到溯源信息</h3>
-      <p>该鱼档案不存在或已过期</p>
+      <p>该鱼档案不存在，或后端服务暂不可用</p>
     </div>
   </div>
 </template>
@@ -133,7 +185,8 @@ import { useRoute } from "vue-router";
 const route = useRoute();
 const loading = ref(true);
 const fish = ref<any>(null);
-const lifecycleEvents = ref<any[]>([]);
+const waterRecords = ref<any[]>([]);
+const feedRecords = ref<any[]>([]);
 
 const calcDays = (inTime: string) => {
   if (!inTime) return 0;
@@ -142,78 +195,9 @@ const calcDays = (inTime: string) => {
   return Math.max(0, Math.floor((now.getTime() - d.getTime()) / 86400000));
 };
 
-const buildLifecycle = (data: any) => {
-  const events: any[] = [];
-  const inDate = data.inTime || "2026-06-01T09:00:00";
-
-  events.push({
-    type: "entry",
-    icon: "📦",
-    title: "入箱登记",
-    time: inDate.replace("T", " ").substring(0, 16),
-    details: [
-      { label: "来源", value: "三沙湾海域孵化场" },
-      { label: "网箱", value: data.boxId },
-      { label: "规格", value: data.size || "中苗" },
-    ],
-  });
-
-  const waterEvents = [
-    { day: 1, temp: 23.5, oxygen: 6.8, ph: 7.6 },
-    { day: 3, temp: 24.2, oxygen: 7.1, ph: 7.5 },
-    { day: 5, temp: 25.0, oxygen: 7.0, ph: 7.7 },
-  ];
-  waterEvents.forEach((w) => {
-    const dt = new Date(inDate);
-    dt.setDate(dt.getDate() + w.day);
-    if (dt <= new Date()) {
-      events.push({
-        type: "water",
-        icon: "💧",
-        title: "水质检测 · 合格",
-        time: dt.toISOString().replace("T", " ").substring(0, 16),
-        details: [
-          { label: "水温", value: w.temp.toFixed(1) + "°C" },
-          { label: "溶氧", value: w.oxygen.toFixed(1) + "mg/L" },
-          { label: "pH", value: w.ph.toFixed(1) },
-        ],
-      });
-    }
-  });
-
-  const feedCount = Math.min(5, Math.max(2, calcDays(inDate)));
-  for (let i = 0; i < feedCount; i++) {
-    const dt = new Date(inDate);
-    dt.setDate(dt.getDate() + i + 1);
-    if (dt <= new Date()) {
-      events.push({
-        type: "feed",
-        icon: "🐠",
-        title: "投喂记录",
-        time: dt.toISOString().replace("T", " ").substring(0, 16),
-        details: [
-          { label: "饲料", value: "人工配合饲料" },
-          { label: "投喂量", value: (2 + Math.random() * 3).toFixed(1) + "kg" },
-        ],
-      });
-    }
-  }
-
-  if (data.status === "已出栏") {
-    events.push({
-      type: "harvest",
-      icon: "🎉",
-      title: "出栏上市",
-      time: (data.outTime || "").replace("T", " ").substring(0, 16) || "—",
-      details: [
-        { label: "养殖周期", value: calcDays(data.inTime) + "天" },
-        { label: "品质评级", value: "A级" },
-      ],
-    });
-  }
-
-  events.sort((a, b) => a.time.localeCompare(b.time));
-  lifecycleEvents.value = events;
+const formatTime = (t: string) => {
+  if (!t) return "--";
+  return t.replace("T", " ").substring(0, 16);
 };
 
 onMounted(async () => {
@@ -221,48 +205,25 @@ onMounted(async () => {
   loading.value = true;
 
   try {
-    // 尝试从后端获取
-    const res = await fetch(`/api/trace/fish/${fishId}`);
+    const res = await fetch(`/api/trace/public/${fishId}`);
     if (res.ok) {
       const result = await res.json();
       if (result.code === 200 && result.data) {
-        fish.value = result.data;
-        buildLifecycle(result.data);
+        const data = result.data;
+        fish.value = data;
+        waterRecords.value = data.waterQualityRecords || [];
+        feedRecords.value = data.feedRecords || [];
         loading.value = false;
         return;
       }
     }
   } catch (e) {
-    // 后端不可用，使用模拟数据
+    console.error("Failed to fetch trace data", e);
   }
 
-  // 模拟数据兜底
-  const mockFish: Record<string, any> = {};
-  const batches = ["BATCH-0601-A", "BATCH-0602-B", "BATCH-0603-C"];
-  const boxes = ["box001", "box002", "box003"];
-  const sizes = ["小苗", "中苗", "大苗"];
-
-  for (let b = 0; b < batches.length; b++) {
-    for (let i = 1; i <= 5; i++) {
-      const id = `${batches[b]}-${String(i).padStart(3, "0")}`;
-      mockFish[id] = {
-        fishId: id,
-        batchId: batches[b],
-        boxId: boxes[b % boxes.length],
-        size: sizes[b % sizes.length],
-        status: i <= 3 ? "养殖中" : "已出栏",
-        inTime: `2026-06-0${b + 1}T09:00:00`,
-        outTime: i > 3 ? `2026-06-0${b + 4}T16:00:00` : null,
-      };
-    }
-  }
-
-  if (mockFish[fishId]) {
-    fish.value = mockFish[fishId];
-    buildLifecycle(mockFish[fishId]);
-  }
-
+  // Backend unavailable: show error instead of mock data
   loading.value = false;
+  fish.value = null;
 });
 </script>
 
@@ -594,6 +555,32 @@ onMounted(async () => {
 .tp-not-found p {
   font-size: 14px;
   color: #94a3b8;
+}
+
+/* 暂无数据 */
+.tp-empty-data {
+  text-align: center;
+  padding: 40px 0;
+  color: #94a3b8;
+  font-size: 14px;
+}
+.tp-section-desc {
+  font-size: 12px;
+  color: #94a3b8;
+  margin-top: -10px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.tp-sub-section {
+  margin-bottom: 20px;
+}
+.tp-sub-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 12px;
+  padding-left: 4px;
 }
 
 /* 移动端适配 */

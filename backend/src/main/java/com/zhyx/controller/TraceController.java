@@ -2,18 +2,17 @@ package com.zhyx.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhyx.common.Result;
-import com.zhyx.entity.FishArchive;
-import com.zhyx.entity.RevenueRecord;
-import com.zhyx.service.FishArchiveService;
-import com.zhyx.service.FishBoxService;
-import com.zhyx.service.RevenueRecordService;
+import com.zhyx.entity.*;
+import com.zhyx.service.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/trace")
@@ -27,6 +26,12 @@ public class TraceController {
 
     @Autowired
     private RevenueRecordService revenueRecordService;
+
+    @Autowired
+    private WaterQualityService waterQualityService;
+
+    @Autowired
+    private FeedRecordService feedRecordService;
 
     @PostMapping("/batch/create")
     public Result<String> createBatch(@RequestBody Map<String, Object> params) {
@@ -165,5 +170,75 @@ public class TraceController {
         revenueRecordService.save(revenue);
 
         return Result.success("出栏成功 " + updated + " 条，已自动计入收入 ¥" + totalAmount);
+    }
+
+    /**
+     * Public trace endpoint — no authentication required.
+     * Returns real data from the database only, filtered by the fish's farming period.
+     */
+    @GetMapping("/public/{fishId}")
+    public Result<TracePublicDTO> publicTrace(@PathVariable String fishId) {
+        FishArchive fish = fishArchiveService.getById(fishId);
+        if (fish == null) {
+            return Result.error("未找到该鱼档案");
+        }
+
+        TracePublicDTO dto = new TracePublicDTO();
+        dto.setFishId(fish.getFishId());
+        dto.setBatchId(fish.getBatchId());
+        dto.setBoxId(fish.getBoxId());
+        dto.setSize(fish.getSize());
+        dto.setStatus(fish.getStatus());
+        dto.setInTime(fish.getInTime());
+        dto.setOutTime(fish.getOutTime());
+        dto.setFarmingDays(fish.getInTime() != null
+                ? ChronoUnit.DAYS.between(fish.getInTime().toLocalDate(),
+                      fish.getOutTime() != null ? fish.getOutTime().toLocalDate() : java.time.LocalDate.now())
+                : 0);
+
+        // If inTime is null, return empty records (not all historical data)
+        if (fish.getInTime() == null) {
+            dto.setWaterQualityRecords(new ArrayList<>());
+            dto.setFeedRecords(new ArrayList<>());
+            return Result.success(dto);
+        }
+
+        java.time.LocalDateTime startTime = fish.getInTime();
+        java.time.LocalDateTime endTime = fish.getOutTime() != null ? fish.getOutTime() : java.time.LocalDateTime.now();
+
+        // Water quality records from the same box, within the farming period
+        List<WaterQuality> wqList = waterQualityService.list(
+            new LambdaQueryWrapper<WaterQuality>()
+                .eq(WaterQuality::getBoxId, fish.getBoxId())
+                .ge(WaterQuality::getCollectTime, startTime)
+                .le(WaterQuality::getCollectTime, endTime)
+                .orderByAsc(WaterQuality::getCollectTime)
+        );
+        dto.setWaterQualityRecords(wqList.stream().map(wq -> {
+            TracePublicDTO.WaterQualityEvent e = new TracePublicDTO.WaterQualityEvent();
+            e.setTime(wq.getCollectTime());
+            e.setOxygen(wq.getOxygen() != null ? wq.getOxygen().doubleValue() : null);
+            e.setTemp(wq.getTemp() != null ? wq.getTemp().doubleValue() : null);
+            e.setPh(wq.getPh() != null ? wq.getPh().doubleValue() : null);
+            return e;
+        }).collect(Collectors.toList()));
+
+        // Feed records from the same box, within the farming period
+        List<FeedRecord> feedList = feedRecordService.list(
+            new LambdaQueryWrapper<FeedRecord>()
+                .eq(FeedRecord::getBoxId, fish.getBoxId())
+                .ge(FeedRecord::getFeedTime, startTime)
+                .le(FeedRecord::getFeedTime, endTime)
+                .orderByAsc(FeedRecord::getFeedTime)
+        );
+        dto.setFeedRecords(feedList.stream().map(fr -> {
+            TracePublicDTO.FeedEvent e = new TracePublicDTO.FeedEvent();
+            e.setTime(fr.getFeedTime());
+            e.setFeedNum(fr.getFeedNum() != null ? fr.getFeedNum().doubleValue() : null);
+            e.setSuggestNum(fr.getSuggestNum() != null ? fr.getSuggestNum().doubleValue() : null);
+            return e;
+        }).collect(Collectors.toList()));
+
+        return Result.success(dto);
     }
 }

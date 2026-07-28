@@ -761,141 +761,6 @@ const calcDays = (inTime: string) => {
   return Math.max(0, Math.floor((now.getTime() - d.getTime()) / 86400000));
 };
 
-const generateLifecycle = (fish: any) => {
-  const events: any[] = [];
-  const inDate = fish.inTime || "2026-06-01T09:00:00";
-
-  // 1. 入箱事件
-  events.push({
-    type: "entry",
-    icon: "📦",
-    title: "入箱登记",
-    time: inDate.replace("T", " ").substring(0, 16),
-    details: [
-      { label: "来源", value: "三沙湾海域孵化场" },
-      { label: "网箱", value: fish.boxId },
-      { label: "规格", value: fish.size || "中苗" },
-      { label: "批次", value: fish.batchId },
-    ],
-  });
-
-  // 2. 生成模拟水质检测事件（2-4次）
-  const waterEvents = [
-    {
-      day: 1,
-      temp: 23.5 + Math.random() * 2,
-      oxygen: 6.8 + Math.random(),
-      ph: 7.6 + Math.random() * 0.3,
-    },
-    {
-      day: 3,
-      temp: 24.2 + Math.random() * 2,
-      oxygen: 7.1 + Math.random(),
-      ph: 7.5 + Math.random() * 0.4,
-    },
-    {
-      day: 5,
-      temp: 25.0 + Math.random() * 2,
-      oxygen: 7.0 + Math.random(),
-      ph: 7.7 + Math.random() * 0.2,
-    },
-  ];
-  waterEvents.forEach((w) => {
-    const dt = new Date(inDate);
-    dt.setDate(dt.getDate() + w.day);
-    if (dt <= new Date()) {
-      events.push({
-        type: "water",
-        icon: "💧",
-        title: "水质检测",
-        time: dt.toISOString().replace("T", " ").substring(0, 16),
-        details: [
-          { label: "水温", value: w.temp.toFixed(1) + "°C" },
-          { label: "溶氧", value: w.oxygen.toFixed(1) + "mg/L" },
-          { label: "pH值", value: w.ph.toFixed(1) },
-        ],
-      });
-    }
-  });
-
-  // 3. 生成模拟投喂事件（3-5次）
-  const feedCount = Math.min(5, Math.max(2, calcDays(inDate)));
-  for (let i = 0; i < feedCount; i++) {
-    const dt = new Date(inDate);
-    dt.setDate(dt.getDate() + i + 1);
-    if (dt <= new Date()) {
-      const amount = (2 + Math.random() * 3).toFixed(1);
-      events.push({
-        type: "feed",
-        icon: "🐠",
-        title: "投喂记录",
-        time: dt.toISOString().replace("T", " ").substring(0, 16),
-        details: [
-          { label: "饲料", value: "人工配合饲料" },
-          { label: "投喂量", value: amount + "kg" },
-          { label: "投喂方式", value: "定时定量" },
-        ],
-      });
-    }
-  }
-
-  // 4. 体重检测
-  const weighDay = Math.floor(calcDays(inDate) * 0.6);
-  if (weighDay >= 2) {
-    const dt = new Date(inDate);
-    dt.setDate(dt.getDate() + weighDay);
-    if (dt <= new Date()) {
-      events.push({
-        type: "weigh",
-        icon: "⚖️",
-        title: "体重抽检",
-        time: dt.toISOString().replace("T", " ").substring(0, 16),
-        details: [
-          { label: "抽样数", value: "10尾" },
-          {
-            label: "平均体重",
-            value: (0.5 + Math.random() * 0.8).toFixed(2) + "kg",
-          },
-          { label: "存活率", value: (95 + Math.random() * 4).toFixed(1) + "%" },
-        ],
-      });
-    }
-  }
-
-  // 5. 出栏事件
-  if (fish.status === "已出栏") {
-    events.push({
-      type: "harvest",
-      icon: "🎉",
-      title: "出栏上市",
-      time: (fish.outTime || "").replace("T", " ").substring(0, 16) || "—",
-      details: [
-        { label: "最终规格", value: fish.size || "成鱼" },
-        { label: "养殖周期", value: calcDays(fish.inTime) + "天" },
-      ],
-    });
-  }
-
-  // 按时间排序
-  events.sort((a, b) => a.time.localeCompare(b.time));
-  lifecycleEvents.value = events;
-
-  // 更新指标快照
-  const feedTotal = events
-    .filter((e) => e.type === "feed")
-    .reduce((sum, e) => {
-      const val = parseFloat(e.details[1].value) || 0;
-      return sum + val;
-    }, 0);
-  const lastWater = [...events].reverse().find((e) => e.type === "water");
-  detailMetrics.value = {
-    waterTemp: lastWater ? lastWater.details[0].value.replace("°C", "") : "--",
-    oxygen: lastWater ? lastWater.details[1].value.replace("mg/L", "") : "--",
-    ph: lastWater ? lastWater.details[2].value : "--",
-    feedTotal: feedTotal.toFixed(1),
-  };
-};
-
 const showQR = ref(false);
 const qrFishId = ref("");
 const qrCanvas = ref<HTMLCanvasElement>();
@@ -987,10 +852,51 @@ const handleCreateBatch = async () => {
   }
 };
 
-const viewDetails = (row: any) => {
+const viewDetails = async (row: any) => {
   currentFish.value = row;
   showDetails.value = true;
-  generateLifecycle(row);
+  // 从后端获取真实溯源数据
+  try {
+    const res: any = await request.get(`/trace/public/${row.fishId}`);
+    if (res) {
+      currentFish.value = { ...row, ...res };
+      // 更新水质指标
+      const wq = (res.waterQualityRecords || []);
+      const feed = (res.feedRecords || []);
+      if (wq.length > 0) {
+        const latest = wq[wq.length - 1];
+        detailMetrics.value = {
+          waterTemp: latest.temp ?? "--",
+          oxygen: latest.oxygen ?? "--",
+          ph: latest.ph ?? "--",
+          feedTotal: feed.reduce((s: number, f: any) => s + (parseFloat(f.feedNum) || 0), 0).toFixed(1),
+        };
+      }
+      // 构建生命周期事件
+      const events: any[] = [];
+      const inDate = row.inTime;
+      if (inDate) {
+        events.push({ type: "entry", icon: "📦", title: "入箱登记", time: inDate.replace("T", " ").substring(0, 16), details: [{ label: "网箱", value: row.boxId }, { label: "批次", value: row.batchId }] });
+      }
+      wq.forEach((w: any) => {
+        events.push({ type: "water", icon: "💧", title: "水质检测", time: (w.time || "").replace("T", " ").substring(0, 16), details: [{ label: "水温", value: (w.temp ?? "--") + "°C" }, { label: "溶氧", value: (w.oxygen ?? "--") + "mg/L" }, { label: "pH", value: w.ph ?? "--" }] });
+      });
+      feed.forEach((f: any) => {
+        events.push({ type: "feed", icon: "🐠", title: "投喂记录", time: (f.time || "").replace("T", " ").substring(0, 16), details: [{ label: "投喂量", value: (f.feedNum ?? "--") + "kg" }] });
+      });
+      if (row.status === "已出栏" && row.outTime) {
+        events.push({ type: "harvest", icon: "🎉", title: "出栏上市", time: row.outTime.replace("T", " ").substring(0, 16), details: [{ label: "养殖周期", value: calcDays(row.inTime) + "天" }] });
+      }
+      events.sort((a, b) => a.time.localeCompare(b.time));
+      lifecycleEvents.value = events;
+      return;
+    }
+  } catch (e) {
+    // Backend data not available, show basic info only
+  }
+  // 没有后端数据时只显示基础信息，不生成模拟事件
+  detailMetrics.value = { waterTemp: "--", oxygen: "--", ph: "--", feedTotal: 0 };
+  lifecycleEvents.value = [];
 };
 
 const generateQRCode = async (row: any) => {

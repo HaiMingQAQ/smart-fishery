@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.zhyx.common.Result;
 import com.zhyx.entity.FeedRecord;
 import com.zhyx.entity.WaterQuality;
+import com.zhyx.security.SecurityUtil;
 import com.zhyx.service.FeedRecordService;
 import com.zhyx.service.WaterQualityService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +28,7 @@ public class FeedController {
 
     @PostMapping("/record")
     public Result<String> addRecord(@RequestBody FeedRecord record) {
+        SecurityUtil.checkBoxAccess(record.getBoxId());
         record.setFeedId(UUID.randomUUID().toString());
         record.setFeedTime(LocalDateTime.now());
         if (record.getSuggestNum() == null) {
@@ -38,6 +40,7 @@ public class FeedController {
 
     @GetMapping("/list/{boxId}")
     public Result<List<FeedRecord>> getRecordsByBox(@PathVariable String boxId) {
+        SecurityUtil.checkBoxAccess(boxId);
         LambdaQueryWrapper<FeedRecord> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(FeedRecord::getBoxId, boxId).orderByDesc(FeedRecord::getFeedTime);
         return Result.success(feedRecordService.list(wrapper));
@@ -45,6 +48,7 @@ public class FeedController {
 
     @GetMapping("/recommend/{boxId}")
     public Result<BigDecimal> getRecommend(@PathVariable String boxId) {
+        SecurityUtil.checkBoxAccess(boxId);
         return Result.success(calcRecommend(boxId));
     }
 

@@ -32,9 +32,15 @@ logs/
 
 # === Environment ===
 .env
-.env.*
+.env.local
 *.local
+
+# Allow example env files to be tracked (used for setup documentation)
+!backend/.env.example
+!backend/.env.test.example
 
 # === Frontend build output ===
 frontend/dist/
 frontend/dist-ssr/
+frontend/tsconfig.tsbuildinfo
+frontend/vite.config.d.ts
